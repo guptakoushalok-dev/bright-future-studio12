@@ -8,11 +8,15 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android
     steps:
       - uses: actions/checkout@v4
+
+      - name: Debug repository structure
+        run: |
+          echo "=== Root contents ==="
+          ls -la
+          echo "=== Searching for Gradle files ==="
+          find . -maxdepth 4 \( -name "settings.gradle*" -o -name "build.gradle*" -o -name "gradlew" \)
 
       - uses: actions/setup-java@v4
         with:
@@ -29,9 +33,22 @@ jobs:
           gradle-version: 8.11.1
 
       - name: Build debug APK
-        run: gradle assembleDebug
+        run: |
+          GRADLE_DIR=$(find . -maxdepth 4 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) -print -quit | xargs -r dirname)
+          if [ -z "$GRADLE_DIR" ]; then
+            echo "Error: No Android/Gradle project found in this repository."
+            exit 1
+          fi
+          echo "Building Android project in: $GRADLE_DIR"
+          cd "$GRADLE_DIR"
+          gradle assembleDebug
+
+      - name: Locate APK for upload
+        run: |
+          APK_PATH=$(find . -path "*/build/outputs/apk/debug/*.apk" -print -quit)
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
           name: BrightFuture-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APK_PATH }}
